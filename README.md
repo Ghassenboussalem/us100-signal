@@ -27,3 +27,20 @@ SELL is the mirror image. The stop is 2 × ATR14, with an optional trailing stop
 ## Disclaimer
 
 This is an educational tool for demo trading, not financial advice. The free data feed differs slightly from your broker's prices, and spreads and slippage aren't included.
+
+## Telegram alerts (phone)
+
+`worker/` is a free Cloudflare Worker. It runs every minute during the New York session, applies the same rules (simple exit), and sends Telegram messages: **BUY NOW / SELL NOW** (with lots and stop loss), **Stop loss reached**, **CLOSE NOW** at 15:55 New York time, plus a short "market open" and "day over" message. Commands: `/status`, `/help`, `/start`, `/stop`.
+
+Test it on a past day: `node worker/test.mjs 2026-11-25` (prints every message the bot would have sent).
+
+Setup (one time):
+```
+cd worker
+npx wrangler login
+npx wrangler kv namespace create KV        # put the id in wrangler.toml
+npx wrangler secret put TELEGRAM_TOKEN     # token from @BotFather
+npx wrangler secret put TG_SECRET          # any long random string
+npx wrangler deploy
+# then open https://<worker-url>/setup?k=<TG_SECRET> once, and send /start to your bot
+```

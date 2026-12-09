@@ -37,16 +37,26 @@ const FMT = new Intl.DateTimeFormat('en-US', {
   day: '2-digit', hour: '2-digit', minute: '2-digit',
 });
 
+// NY UTC-offset per UTC hour (DST switches on the hour), so Intl is called rarely (fast, also on Workers).
+const OFFSETS = new Map();
+function nyOffset(ms) {
+  const hk = Math.floor(ms / 3600000);
+  let off = OFFSETS.get(hk);
+  if (off === undefined) {
+    const o = {};
+    for (const p of FMT.formatToParts(new Date(hk * 3600000))) o[p.type] = p.value;
+    off = Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute) - hk * 3600000;
+    OFFSETS.set(hk, off);
+  }
+  return off;
+}
+
 /** New York calendar date, minute of day, and a "wall clock as UTC" timestamp (for charts). */
 export function ny(ms) {
-  const o = {};
-  for (const p of FMT.formatToParts(new Date(ms))) o[p.type] = p.value;
-  const h = +o.hour % 24;
-  return {
-    date: `${o.year}-${o.month}-${o.day}`,
-    min: h * 60 + +o.minute,
-    wall: Date.UTC(+o.year, +o.month - 1, +o.day, h, +o.minute),
-  };
+  let wall = ms + nyOffset(ms);
+  wall -= ((wall % 60000) + 60000) % 60000;
+  const d = new Date(wall);
+  return { date: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes(), wall };
 }
 
 export function isTradingDay(date) {

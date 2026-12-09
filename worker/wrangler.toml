@@ -1,0 +1,24 @@
+name = "us100-alerts"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Every minute from 13:00 to 21:59 UTC, Monday-Friday (covers the New York session in summer and winter).
+[triggers]
+crons = ["* 13-21 * * 1-5"]
+
+[vars]
+HISTORY_URL = "https://ghassenboussalem.github.io/us100-signal/data/sessions.json"
+TIMEZONE = "Europe/Paris"      # your time zone, e.g. "Africa/Tunis" or "Europe/Paris"
+RISK = "50"           # money risked per trade, in your account currency
+POINT_VALUE = "17"    # value of 1 point for 1.00 lot of US100 in your account currency (XTB: about $20 = about EUR 17)
+CURRENCY = "€"
+XTB_OFFSET = "0"      # XTB US100 price minus this feed's price (optional)
+
+# KV namespace id is filled in during setup
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_ME"
+
+# Secrets (set with `npx wrangler secret put NAME`, never stored in this file):
+#   TELEGRAM_TOKEN  - from @BotFather
+#   TG_SECRET       - random string protecting the webhook
