@@ -108,7 +108,8 @@ export default {
         { command: 'start', description: 'Turn alerts on' },
         { command: 'stop', description: 'Turn alerts off' },
       ] });
-      return Response.json(r);
+      const me = await tg(env, 'getMe', {});
+      return Response.json({ webhook: r, bot: me.result?.username });
     }
     return new Response('US100 alert bot is running.');
   },
