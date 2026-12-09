@@ -6,14 +6,23 @@ import { evaluate, dueAlerts, statusMessage, HELP, windows } from './logic.js';
 const HL = 'https://api.hyperliquid.xyz/info';
 const COINS = ['xyz:XYZ100', 'flx:USA100'];
 
-function config(env) {
+// The XTB price offset can be set from the phone with /sync <price>; it is stored in KV.
+async function config(env) {
+  const kv = await env.KV.get('offset');
   return {
     tz: env.TIMEZONE || 'UTC',
     risk: +env.RISK || 50,
     pointValue: +env.POINT_VALUE || 17,
     currency: env.CURRENCY || '€',
-    offset: +env.XTB_OFFSET || 0,
+    offset: kv !== null ? +kv : +env.XTB_OFFSET || 0,
+    synced: kv !== null,
   };
+}
+
+async function liveMid() {
+  const r = await fetch(HL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'allMids', dex: 'xyz' }) });
+  const m = await r.json();
+  return +m['xyz:XYZ100'];
 }
 
 async function candles(coin, start, end) {
@@ -60,8 +69,7 @@ async function subscribers(env) { return JSON.parse((await env.KV.get('subs')) |
 async function onCron(env) {
   const subs = await subscribers(env);
   if (!subs.length) return;
-  const ev = await state(env);
-  const cfg = config(env);
+  const [ev, cfg] = await Promise.all([state(env), config(env)]);
   const alerts = dueAlerts(ev, cfg, () => false);
   for (const a of alerts) {
     if (await env.KV.get('sent:' + a.key)) continue;
@@ -85,8 +93,22 @@ async function onTelegram(req, env) {
     await env.KV.put('subs', JSON.stringify(subs.filter((c) => c !== chat)));
     await send(env, chat, '🔕 Alerts are OFF. Send /start to turn them back on.');
   } else if (cmd === '/status') {
-    try { await send(env, chat, statusMessage(config(env), await state(env))); }
+    try { await send(env, chat, statusMessage(await config(env), await state(env))); }
     catch (e) { await send(env, chat, '⚠️ Could not load prices right now: ' + e.message); }
+  } else if (cmd === '/sync') {
+    const price = parseFloat((msg.text.split(/\s+/)[1] || '').replace(',', '.'));
+    if (!(price > 1000)) {
+      await send(env, chat, 'Open US100 in the XTB app, look at the price, and send it like this:\n<code>/sync 26450.5</code>\n\nThis makes my stop-loss prices match your app exactly.');
+    } else {
+      const mid = await liveMid();
+      const off = +(price - mid).toFixed(1);
+      if (Math.abs(off) > 500) {
+        await send(env, chat, `⚠️ That price is ${off} points away from what I see (${mid.toFixed(1)}). Check you typed the US100 price, then try again.`);
+      } else {
+        await env.KV.put('offset', String(off));
+        await send(env, chat, `✅ Synced. XTB is <b>${off > 0 ? '+' : ''}${off}</b> points vs my price feed. Stop-loss prices in my alerts now match your XTB app. Sync again once a week or so.`);
+      }
+    }
   } else {
     await send(env, chat, HELP);
   }
@@ -105,11 +127,27 @@ export default {
       await tg(env, 'setMyCommands', { commands: [
         { command: 'status', description: 'What is happening right now' },
         { command: 'help', description: 'How the alerts work' },
+        { command: 'sync', description: 'Match prices to your XTB app: /sync 26450' },
         { command: 'start', description: 'Turn alerts on' },
         { command: 'stop', description: 'Turn alerts off' },
       ] });
       const me = await tg(env, 'getMe', {});
       return Response.json({ webhook: r, bot: me.result?.username });
+    }
+    if (url.pathname === '/check' && url.searchParams.get('k') === env.TG_SECRET) {
+      const now = Date.now(), t0 = Date.now();
+      const [bars, hist, mid] = await Promise.all([fetchBars(now), fetchHistory(env), liveMid()]);
+      const fetchMs = Date.now() - t0;
+      const ev = evaluate({ now, bars, hist });
+      const last = bars[bars.length - 1];
+      return Response.json({
+        utcNow: new Date(now).toISOString(), fetchMs, bars: bars.length,
+        lastCandleOpen: last && new Date(last.t).toISOString(), lastCandleClose: last?.c, liveMid: mid,
+        secondsSinceLastCandleOpened: last && Math.round((now - last.t) / 1000),
+        nyDate: ev.nyDate, nyTime: `${Math.floor(ev.nyMin / 60)}:${String(ev.nyMin % 60).padStart(2, '0')}`,
+        historyOk: ev.historyOk, historySessions: Object.keys(hist).length, stale: ev.stale,
+        subscribers: (await subscribers(env)).length, offset: (await config(env)).offset,
+      });
     }
     return new Response('US100 alert bot is running.');
   },

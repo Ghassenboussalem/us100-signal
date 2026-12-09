@@ -69,6 +69,7 @@ export function entryMessage(t, cfg, now) {
     `3. Volume: <b>${lots.toFixed(2)}</b> lots`,
     `4. Turn on <b>Stop Loss</b> and enter: <b>${n0(stopApprox)}</b>`,
     `   (exact rule: your ${buy ? 'buy' : 'sell'} price ${buy ? '−' : '+'} ${n0(dist)} points)`,
+    cfg.synced ? null : '   ⚠️ Prices not synced yet: use the exact rule above. Send /sync later to fix this.',
     '5. Take Profit: leave it <b>OFF</b>',
     `6. Confirm the ${side}`,
     '',
@@ -76,7 +77,7 @@ export function entryMessage(t, cfg, now) {
     `⏰ I'll tell you when to close: at <b>${close}</b> your time at the latest.`,
     '',
     `<i>Signal candle closed ${hm(t.sig.cmin)} New York time. Do it within 2 minutes. If you see this more than 5 minutes late, skip this trade.</i>`,
-  ].join('\n');
+  ].filter((l) => l !== null).join('\n');
 }
 
 export function exitMessage(t, cfg) {
@@ -156,7 +157,7 @@ export const HELP = [
   '',
   'Most days have no signal, and only about 4 in 10 trades win. The profit comes from a few big days, so follow every signal and don\'t skip any.',
   '',
-  'Commands: /status = what\'s happening now · /help = this message · /stop = stop alerts · /start = turn alerts back on',
+  'Commands: /status = what\'s happening now · /sync 26450 = match my prices to your XTB app (type the US100 price you see there) · /help = this message · /stop = stop alerts · /start = turn alerts back on',
   '',
   '<i>Educational tool for a DEMO account. Not financial advice.</i>',
 ].join('\n');
