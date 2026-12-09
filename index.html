@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>US100 Trend Signal</title>
+  <meta name="description" content="Live signal page for an intraday Nasdaq-100 trend strategy (5-minute candles). Educational, for demo accounts.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">US100 <span>Trend Signal</span></div>
+    <div class="clocks">
+      <div><small>New York</small><b id="clock-ny">--:--</b></div>
+      <div><small>Your time</small><b id="clock-local">--:--</b></div>
+      <div><small>US100 (live)</small><b id="price">—</b></div>
+      <div><small>Next candle in</small><b id="countdown">—</b></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="action" class="card action wait">
+      <div class="action-label" id="action-label">Loading…</div>
+      <div class="action-sub" id="action-sub">Fetching live Nasdaq-100 prices</div>
+      <div id="trade-box" class="trade-box" hidden></div>
+      <div class="action-tools">
+        <button id="btn-alerts" class="btn">🔔 Turn on sound + notifications</button>
+        <span id="data-status" class="muted"></span>
+      </div>
+    </section>
+
+    <section class="grid2">
+      <div class="card">
+        <h2>BUY checklist <small class="muted" id="bar-time"></small></h2>
+        <ul class="checks" id="checks-long"></ul>
+      </div>
+      <div class="card">
+        <h2>SELL checklist</h2>
+        <ul class="checks" id="checks-short"></ul>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Chart <small class="muted">5-minute candles, New York time · orange = EMA16 · dashed = noise band</small></h2>
+      <div id="chart"></div>
+    </section>
+
+    <section class="grid2">
+      <div class="card">
+        <h2>Your settings</h2>
+        <form id="settings" class="settings" onsubmit="return false">
+          <label>Exit style
+            <select name="exit">
+              <option value="simple">Simple: fixed stop + close at 15:55 (recommended, easier)</option>
+              <option value="trail">Original: trailing stop 3.5×ATR</option>
+            </select>
+          </label>
+          <label>Money you risk per trade (account currency)
+            <input name="risk" type="number" min="1" step="1">
+          </label>
+          <label>Value of 1 point for 1.00 lot (account currency)
+            <input name="pointValue" type="number" min="0.01" step="0.01">
+            <small class="muted">XTB US100 is usually $20 per point per lot (≈ €17). Check it in xStation: US100 → ⓘ → Specification.</small>
+          </label>
+          <label>US100 price shown in xStation right now
+            <span class="row"><input name="xtbPrice" type="number" step="0.1" placeholder="e.g. 25412.3"><button id="btn-sync" class="btn small" type="button">Sync</button></span>
+            <small class="muted" id="offset-info">XTB's price differs a little from this feed. Sync once a day so the stop levels match your screen.</small>
+          </label>
+          <label class="inline"><input name="onePerDay" type="checkbox"> Max one trade per day</label>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Recent signals <small class="muted">(replayed on this feed)</small></h2>
+        <div id="recent-summary" class="muted"></div>
+        <div class="table-wrap"><table id="recent"><thead><tr><th>Day</th><th>Signal (NY)</th><th>Side</th><th>Entry</th><th>Exit</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="card howto">
+      <h2>How to use this with your XTB demo account</h2>
+      <ol>
+        <li><b>Keep this page open</b> during the New York session (9:30–16:00 NY = <span class="lt" data-ny="570"></span>–<span class="lt" data-ny="960"></span> your time) and turn on the sound. Signals can only come between 9:40 and 15:00 NY (<span class="lt" data-ny="580"></span>–<span class="lt" data-ny="900"></span> your time).</li>
+        <li>When the big box says <b class="g">BUY NOW</b> or <b class="r">SELL NOW</b>: in xStation open <b>US100</b>, click BUY or SELL, enter the <b>volume (lots)</b> shown here, and set the <b>Stop Loss</b> to the price shown here. Set <b>no Take Profit</b>.</li>
+        <li>Act within a minute or two. If you missed a signal by more than 5 minutes, skip it and wait for the next one.</li>
+        <li>With the <i>Original</i> exit style, the page tells you every 5 minutes where to move your stop. With <i>Simple</i>, you never touch the stop.</li>
+        <li>When it says <b>CLOSE NOW</b> (stop hit or 15:55 NY = <span class="lt" data-ny="955"></span> your time), close the position. <b>Never hold overnight.</b></li>
+        <li>Expect lots of small losses: only about 40% of trades win, and losing streaks of 10 or more happen. The profit comes from a few big trend days, so skipping days ruins the statistics.</li>
+      </ol>
+      <details>
+        <summary>The exact rules</summary>
+        <p>5-minute candles. BUY when the completed candle: (1) closes above EMA16, and EMA16 is above its value 3 candles earlier; (2) closes above the highest high of the previous 8 candles; (3) has efficiency ratio ER20 = |C − C₂₀| / Σ|ΔC| above 0.40; (4) closes above the upper noise band; (5) closes between 9:40 and 15:00 New York time. SELL is the mirror image.</p>
+        <p><b>Noise band:</b> for each of the last 14 full sessions, measure the absolute % move from the 9:30 open to this clock time and average them (m). O = today's 9:30 open, P = previous session close. Upper = max(O,P)·(1+m), Lower = min(O,P)·(1−m).</p>
+        <p><b>Exit:</b> stop 2×ATR14 from entry; optional trailing stop at highest high − 3.5×ATR14 (lowest low + 3.5×ATR14 for sells); always flat at 15:55 NY.</p>
+      </details>
+      <details>
+        <summary>Where the data comes from (and limitations)</summary>
+        <p>Live prices come from the free public Hyperliquid API (market <code>xyz:XYZ100</code>, a 24/7 contract that tracks the Nasdaq-100; its 5-minute moves correlate about 0.996 with Nasdaq futures). The 14-day noise-band history comes from real Nasdaq-100 futures and updates every weekday through GitHub Actions. XTB's US100 price is slightly different, so a signal here can occasionally differ from what the exact rules would give on XTB's chart. Spreads and slippage aren't included.</p>
+      </details>
+    </section>
+
+    <footer class="muted">
+      Educational tool for <b>demo trading</b>. This is not financial advice, and backtests don't guarantee future results. CFDs are high-risk, and most retail CFD accounts lose money.
+      <span id="hist-info"></span>
+    </footer>
+  </main>
+</body>
+</html>
